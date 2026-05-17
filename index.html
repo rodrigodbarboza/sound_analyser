@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Afinador de Guitarra Simples</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin-top: 50px; background: #222; color: #fff; }
+        #nota { font-size: 5rem; font-weight: bold; color: #00ff88; margin: 20px 0; }
+        #frequencia { font-size: 1.5rem; color: #aaa; }
+        button { padding: 15px 30px; font-size: 1.2rem; cursor: pointer; border: none; background: #00ff88; color: #222; font-weight: bold; border-radius: 5px; }
+    </style>
+    <!-- Importa a biblioteca Pitchy para detecção de pitch -->
+    <!-- Usamos import ES module direto do CDN para evitar dependência local inválida -->
+</head>
+<body>
+
+    <h1>Leitor de Notas para Guitarra</h1>
+    <button id="btn-iniciar">Ligar Microfone / Entrada</button>
+    
+    <div id="nota">--</div>
+    <div id="frequencia">0 Hz</div>
+
+    <script type="module">
+        import { PitchDetector } from "https://esm.sh/pitchy@4.1.0";
+
+        // Mapeamento de frequências aproximadas para notas musicais padrão
+        const notasMusicais = [
+            { nota: "C", freq: 16.35 }, { nota: "C#", freq: 17.32 }, { nota: "D", freq: 18.35 },
+            { nota: "D#", freq: 19.45 }, { nota: "E", freq: 20.60 }, { nota: "F", freq: 21.83 },
+            { nota: "F#", freq: 23.12 }, { nota: "G", freq: 24.50 }, { nota: "G#", freq: 25.96 },
+            { nota: "A", freq: 27.50 }, { nota: "A#", freq: 29.14 }, { nota: "B", freq: 30.87 }
+        ];
+
+        // Função para encontrar a nota musical mais próxima da frequência detectada
+        function obterNotaProxima(frequencia) {
+            const c0 = 16.35;
+            const h = 12 * Math.log2(frequencia / c0);
+            const octativa = Math.floor(h / 12);
+            const notaIdx = Math.round(h) % 12;
+            if (notaIdx < 0) return "--";
+            return notasMusicais[notaIdx].nota + octativa;
+        }
+
+        document.getElementById('btn-iniciar').addEventListener('click', async () => {
+            try {
+                // 1. Solicita acesso ao microfone ou interface de áudio
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                document.getElementById('btn-iniciar').style.display = 'none';
+
+                // 2. Inicializa o contexto de áudio do navegador
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const analyser = audioContext.createAnalyser();
+                const source = audioContext.createMediaStreamSource(stream);
+                source.connect(analyser);
+
+                // 3. Configura a biblioteca Pitchy
+                const detector = PitchDetector.forFloat32Array(analyser.fftSize);
+                const inputBuffer = new Float32Array(detector.inputLength);
+
+                function atualizarPitch() {
+                    analyser.getFloatTimeDomainData(inputBuffer);
+                    // O detector retorna a frequência e o grau de certeza do som recebido
+                    const [frequencia, clareza] = detector.findPitch(inputBuffer, audioContext.sampleRate);
+
+                    // Só atualiza a tela se o som for claro o suficiente (evita ruídos de fundo)
+                    if (clareza > 0.9 && frequencia > 50 && frequencia < 1000) {
+                        document.getElementById('frequencia').innerText = `${Math.round(frequencia)} Hz`;
+                        document.getElementById('nota').innerText = obterNotaProxima(frequencia);
+                    }
+                    
+                    // Cria um loop contínuo de renderização
+                    requestAnimationFrame(atualizarPitch);
+                }
+
+                atualizarPitch();
+
+            } catch (erro) {
+                alert("Erro ao acessar o microfone: " + erro);
+            }
+        });
+    </script>
+</body>
+</html>
